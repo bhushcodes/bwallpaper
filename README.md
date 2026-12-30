@@ -3,17 +3,17 @@
 A minimal, native macOS & Android focus wallpaper and productivity workspace.
 
 <p>
-  <a href="https://bhushcodes.github.io/bwallpaperwebsite/" title="Website">
-    <img src="https://img.shields.io/badge/-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Website" />
+  <a href="https://bhushcodes.github.io/bwallpaperwebsite/" target="_blank" rel="noopener noreferrer">
+    <img src="https://img.shields.io/badge/Website-bwallpaper-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Website" />
   </a>
-  <a href="https://instagram.com/bhushverse" title="Instagram @bhushverse">
-    <img src="https://img.shields.io/badge/-E4405F?style=for-the-badge&logo=instagram&logoColor=white" alt="Instagram @bhushverse" />
+  <a href="https://instagram.com/bhushverse" target="_blank" rel="noopener noreferrer">
+    <img src="https://img.shields.io/badge/Instagram-%40bhushverse-E4405F?style=for-the-badge&logo=instagram&logoColor=white" alt="Instagram @bhushverse" />
   </a>
-  <a href="https://github.com/bhushcodes/bwallpaper" title="GitHub @bhushcodes">
-    <img src="https://img.shields.io/badge/-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub @bhushcodes" />
+  <a href="https://github.com/bhushcodes/bwallpaper" target="_blank" rel="noopener noreferrer">
+    <img src="https://img.shields.io/badge/GitHub-%40bhushcodes-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub @bhushcodes" />
   </a>
-  <a href="https://onlychai.neocities.org/support?name=Bhushan%20Pawar&upi=7219678798%40yespop" title="Support on OnlyChai">
-    <img src="https://img.shields.io/badge/-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=000000" alt="OnlyChai Support" />
+  <a href="https://onlychai.neocities.org/support?name=Bhushan%20Pawar&upi=7219678798%40yespop" target="_blank" rel="noopener noreferrer">
+    <img src="https://img.shields.io/badge/Support-OnlyChai-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=000000" alt="OnlyChai Support" />
   </a>
 </p>
 
