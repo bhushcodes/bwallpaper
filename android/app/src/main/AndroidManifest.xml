@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="bwallpaper"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".wallpaper.FocusWallpaperService"
+            android:exported="true"
+            android:label="bwallpaper Live Focus"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/focus_wallpaper" />
+        </service>
+
+        <receiver
+            android:name=".widgets.ClockHomeWidgetProvider"
+            android:exported="true"
+            android:label="bwallpaper Clock">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_clock_home_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.PomodoroHomeWidgetProvider"
+            android:exported="true"
+            android:label="bwallpaper Pomodoro">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_pomodoro_home_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.TodoHomeWidgetProvider"
+            android:exported="true"
+            android:label="bwallpaper To-Do">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_todo_home_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.AppUsageHomeWidgetProvider"
+            android:exported="true"
+            android:label="bwallpaper App Usage">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_usage_home_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.IntentionHomeWidgetProvider"
+            android:exported="true"
+            android:label="bwallpaper Intention">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_intention_home_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.ScratchpadHomeWidgetProvider"
+            android:exported="true"
+            android:label="bwallpaper Scratchpad">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_scratchpad_home_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.CountdownHomeWidgetProvider"
+            android:exported="true"
+            android:label="bwallpaper Countdown">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_countdown_home_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.BreathingHomeWidgetProvider"
+            android:exported="true"
+            android:label="bwallpaper Breathing">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_breathing_home_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.BatteryHomeWidgetProvider"
+            android:exported="true"
+            android:label="bwallpaper Battery">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_battery_home_info" />
+        </receiver>
+    </application>
+</manifest>
