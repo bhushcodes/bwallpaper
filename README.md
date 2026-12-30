@@ -1,6 +1,25 @@
 # bwallpaper (FocusWall)
 
-A minimal, native macOS focus wallpaper and productivity workspace built with Swift, SwiftUI, AppKit, and AVFoundation for **macOS 14+**.
+A minimal, native macOS & Android focus wallpaper and productivity workspace.
+
+<p>
+  <a href="https://bhushcodes.github.io/bwallpaperwebsite/">
+    <img src="https://img.shields.io/badge/Website-bwallpaper-111215?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Website" />
+  </a>
+  <a href="https://instagram.com/bhusverse">
+    <img src="https://img.shields.io/badge/Instagram-%40bhusverse-111215?style=for-the-badge&logo=instagram&logoColor=white" alt="Instagram @bhusverse" />
+  </a>
+  <a href="https://github.com/bhushcodes/bwallpaper">
+    <img src="https://img.shields.io/badge/GitHub-%40bhushcodes-111215?style=for-the-badge&logo=github&logoColor=white" alt="GitHub @bhushcodes" />
+  </a>
+  <a href="https://onlychai.neocities.org/support?name=Bhushan%20Pawar&upi=7219678798%40yespop">
+    <img src="https://img.shields.io/badge/Support-OnlyChai-111215?style=for-the-badge&logo=buymeacoffee&logoColor=white" alt="OnlyChai Support" />
+  </a>
+</p>
+
+- **Website:** https://bhushcodes.github.io/bwallpaperwebsite/
+- **Instagram:** [@bhusverse](https://instagram.com/bhusverse)
+- **GitHub:** [@bhushcodes](https://github.com/bhushcodes)
 
 ## Features
 
