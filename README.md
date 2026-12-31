@@ -12,10 +12,32 @@ A minimal, native macOS & Android focus wallpaper and productivity workspace.
   <a href="https://github.com/bhushcodes/bwallpaper" target="_blank" rel="noopener noreferrer">
     <img src="https://img.shields.io/badge/GitHub-%40bhushcodes-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub @bhushcodes" />
   </a>
+  <a href="https://github.com/bhushcodes/bwallpapertab" target="_blank" rel="noopener noreferrer">
+    <img src="https://img.shields.io/badge/Chrome%20Ext-bwallpapertab-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Chrome Extension bwallpapertab" />
+  </a>
   <a href="https://onlychai.neocities.org/support?name=Bhushan%20Pawar&upi=7219678798%40yespop" target="_blank" rel="noopener noreferrer">
     <img src="https://img.shields.io/badge/Support-OnlyChai-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=000000" alt="OnlyChai Support" />
   </a>
 </p>
+
+## Downloads & Releases
+
+### Latest Releases
+
+| Platform | Version | Download |
+| --- | --- | --- |
+| ![macOS](https://img.shields.io/badge/macOS%2014%2B-000000?style=flat-square&logo=apple&logoColor=white) | `v1.1.0` | [Download .dmg](https://github.com/bhushcodes/bwallpaper/releases/download/v1.1.0/bwallpaper-macos.dmg) |
+| ![Android](https://img.shields.io/badge/Android%208%2B-3DDC84?style=flat-square&logo=android&logoColor=black) | `v1.1.0` | [Download .apk](https://github.com/bhushcodes/bwallpaper/releases/download/v1.1.0/bwallpaper-android.apk) |
+| ![Chrome](https://img.shields.io/badge/Chrome%20Extension-4285F4?style=flat-square&logo=googlechrome&logoColor=white) | `v1.0.0` | [Download Extension (.zip)](https://github.com/bhushcodes/bwallpapertab/releases/latest/download/bwallpapertab.zip) · [Repo](https://github.com/bhushcodes/bwallpapertab) |
+
+### Older Releases
+
+| Platform | Version | Download |
+| --- | --- | --- |
+| ![macOS](https://img.shields.io/badge/macOS%2014%2B-000000?style=flat-square&logo=apple&logoColor=white) | `v1.0.0` | [Download .dmg](https://github.com/bhushcodes/bwallpaper/releases/download/v1.0.0/bwallpaper-macos.dmg) |
+| ![Android](https://img.shields.io/badge/Android%208%2B-3DDC84?style=flat-square&logo=android&logoColor=black) | `v1.0.0` | [Download .apk](https://github.com/bhushcodes/bwallpaper/releases/download/v1.0.0/bwallpaper-android.apk) |
+
+> **All Releases:** [github.com/bhushcodes/bwallpaper/releases](https://github.com/bhushcodes/bwallpaper/releases)
 
 ## Features
 
