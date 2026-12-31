@@ -69,7 +69,7 @@ public struct CountdownWidgetView: View {
                             .colorScheme(.dark)
                         }
                     } else {
-                        TimelineView(.periodic(from: .now, by: 60.0)) { context in
+                        TimelineView(.periodic(from: .now, by: 1.0)) { context in
                             Text(formattedRemaining(from: context.date, to: appState.settings.countdownTargetDate))
                                 .font(.system(size: valueSize, weight: .light, design: .monospaced))
                                 .foregroundStyle(.white)
@@ -94,12 +94,13 @@ public struct CountdownWidgetView: View {
         let days = diff / 86400
         let hours = (diff % 86400) / 3600
         let minutes = (diff % 3600) / 60
+        let seconds = diff % 60
         if days > 0 {
             return "\(days)d \(hours)h"
         } else if hours > 0 {
             return "\(hours)h \(minutes)m"
         } else {
-            return "\(minutes)m"
+            return "\(minutes)m \(seconds)s"
         }
     }
 }

@@ -1,11 +1,12 @@
 import SwiftUI
-import IOKit.ps
 import bwallpaperCore
 
 public struct BatteryWidgetView: View {
     let config: WidgetConfig
     let onDragEnded: (CGPoint, UInt32?) -> Void
     let onResizeEnded: (CGSize, CGPoint, UInt32?) -> Void
+
+    @StateObject private var powerMonitor = SystemPowerMonitor()
 
     public var body: some View {
         WidgetContainer(
@@ -19,28 +20,35 @@ public struct BatteryWidgetView: View {
             GeometryReader { geo in
                 let fontSize = min(max(min(geo.size.width * 0.16, geo.size.height * 0.45), 18), 44)
 
-                TimelineView(.periodic(from: .now, by: 30.0)) { _ in
-                    let info = readBatteryInfo()
-                    let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-
-                    VStack(spacing: 4) {
-                        HStack(spacing: 8) {
-                            Image(systemName: info.isCharging ? "battery.100.bolt" : "battery.75")
-                                .font(.system(size: fontSize * 0.72))
-                                .foregroundStyle(.white.opacity(0.85))
-                            Text(info.percentage.map { "\($0)%" } ?? "AC")
-                                .font(.system(size: fontSize, weight: .light, design: .monospaced))
-                                .foregroundStyle(.white)
-                                .monospacedDigit()
-                        }
-
-                        Text(statusSubtitle(isCharging: info.isCharging, lowPower: lowPower))
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.55))
+                VStack(spacing: 4) {
+                    HStack(spacing: 8) {
+                        Image(systemName: batterySymbol(percentage: powerMonitor.percentage, isCharging: powerMonitor.isCharging))
+                            .font(.system(size: fontSize * 0.72))
+                            .foregroundStyle(.white.opacity(0.85))
+                        Text(powerMonitor.percentage.map { "\($0)%" } ?? "AC")
+                            .font(.system(size: fontSize, weight: .light, design: .monospaced))
+                            .foregroundStyle(.white)
+                            .monospacedDigit()
                     }
-                    .frame(width: geo.size.width, height: geo.size.height, alignment: .center)
+
+                    Text(statusSubtitle(isCharging: powerMonitor.isCharging, lowPower: powerMonitor.isLowPowerMode))
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.55))
                 }
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .center)
             }
+        }
+    }
+
+    private func batterySymbol(percentage: Int?, isCharging: Bool) -> String {
+        if isCharging { return "battery.100.bolt" }
+        guard let pct = percentage else { return "powerplug" }
+        switch pct {
+        case 88...100: return "battery.100"
+        case 63..<88: return "battery.75"
+        case 38..<63: return "battery.50"
+        case 13..<38: return "battery.25"
+        default: return "battery.0"
         }
     }
 
@@ -49,23 +57,5 @@ public struct BatteryWidgetView: View {
             return isCharging ? "Charging · Low Power" : "Low Power Mode"
         }
         return isCharging ? "Charging" : "On Battery"
-    }
-
-    private func readBatteryInfo() -> (percentage: Int?, isCharging: Bool) {
-        guard let snapshot = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
-              let list = IOPSCopyPowerSourcesList(snapshot)?.takeRetainedValue() as? [CFTypeRef] else {
-            return (nil, false)
-        }
-        for ps in list {
-            guard let desc = IOPSGetPowerSourceDescription(snapshot, ps)?.takeUnretainedValue() as? [String: Any] else {
-                continue
-            }
-            let capacity = desc[kIOPSCurrentCapacityKey] as? Int
-            let charging = (desc[kIOPSIsChargingKey] as? Bool) ?? false
-            let sourceState = desc[kIOPSPowerSourceStateKey] as? String
-            let onAC = sourceState == kIOPSACPowerValue
-            return (capacity, charging || onAC)
-        }
-        return (nil, true)
     }
 }

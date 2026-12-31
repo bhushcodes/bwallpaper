@@ -3,15 +3,23 @@ package com.focuswall.bwallpaper
 import android.app.WallpaperManager
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.SharedPreferences
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.animateFloatAsState
@@ -176,27 +184,45 @@ fun WidgetsDashboard(snackbarHostState: SnackbarHostState) {
         }
     }
 
-    var phaseMinutes by remember { mutableIntStateOf(25) }
-    var remainingSeconds by remember { mutableIntStateOf(25 * 60) }
-    var isRunning by remember { mutableStateOf(false) }
+    var phaseMinutes by remember { mutableIntStateOf(prefs.getInt("hw_pomo_mins", 25)) }
+    var isRunning by remember { mutableStateOf(prefs.getBoolean("hw_pomo_running", false)) }
+    var remainingSeconds by remember {
+        mutableIntStateOf(
+            if (isRunning) {
+                val leftMs = (prefs.getLong("hw_pomo_end_elapsed", SystemClock.elapsedRealtime()) - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+                ((leftMs + 999L) / 1000L).toInt()
+            } else {
+                ((prefs.getLong("hw_pomo_rem_ms", phaseMinutes * 60_000L) + 999L) / 1000L).toInt()
+            }
+        )
+    }
     var soundEnabled by remember { mutableStateOf(prefs.getBoolean("pomo_sound", true)) }
     val tone = remember { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 60) }
 
     LaunchedEffect(isRunning) {
-        while (isRunning && remainingSeconds > 0) {
-            delay(1000)
-            remainingSeconds -= 1
-            if (remainingSeconds == 0) {
+        while (isRunning) {
+            val endElapsed = prefs.getLong("hw_pomo_end_elapsed", SystemClock.elapsedRealtime() + remainingSeconds * 1000L)
+            val leftMs = (endElapsed - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+            remainingSeconds = ((leftMs + 999L) / 1000L).toInt()
+            if (leftMs <= 0L) {
                 isRunning = false
+                prefs.edit().putBoolean("hw_pomo_running", false).putLong("hw_pomo_rem_ms", 0L).apply()
+                PomodoroHomeWidgetProvider.updateAll(context)
                 if (soundEnabled) tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 300)
+                break
             }
+            delay(250)
         }
     }
 
     var intention by remember { mutableStateOf(prefs.getString("intention", "Deep focus on one priority") ?: "") }
     var scratchpad by remember { mutableStateOf(prefs.getString("scratchpad", "") ?: "") }
     var countdownTitle by remember { mutableStateOf(prefs.getString("countdown_title", "Milestone") ?: "Milestone") }
-    var countdownDays by remember { mutableIntStateOf(prefs.getInt("countdown_days", 7)) }
+    var countdownDays by remember {
+        mutableIntStateOf(
+            CountdownHomeWidgetProvider.remainingDays(CountdownHomeWidgetProvider.ensureTargetMs(prefs))
+        )
+    }
     var newTodo by remember { mutableStateOf("") }
     var hideDone by remember { mutableStateOf(false) }
     val todos = remember {
@@ -213,6 +239,23 @@ fun WidgetsDashboard(snackbarHostState: SnackbarHostState) {
             } else {
                 add(AndroidTodo(1L, "Review focus plan", false))
                 add(AndroidTodo(2L, "25m deep work", false))
+            }
+        }
+    }
+
+    fun reloadTodosFromPrefs() {
+        val raw = prefs.getString("todos_json", null) ?: return
+        runCatching {
+            val arr = JSONArray(raw)
+            val parsed = buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    add(AndroidTodo(obj.getLong("id"), obj.getString("title"), obj.getBoolean("done")))
+                }
+            }
+            if (parsed != todos.toList()) {
+                todos.clear()
+                todos.addAll(parsed)
             }
         }
     }
@@ -241,9 +284,97 @@ fun WidgetsDashboard(snackbarHostState: SnackbarHostState) {
         breathElapsedMs = 0L
     }
 
-    val bm = context.getSystemService(BatteryManager::class.java)
-    val batteryPct = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 100
-    val isCharging = bm?.isCharging ?: false
+    val initialBattery = remember { BatteryHomeWidgetProvider.readBatteryState(context) }
+    var batteryPct by remember { mutableIntStateOf(initialBattery.first) }
+    var isCharging by remember { mutableStateOf(initialBattery.second) }
+    var isPowerSave by remember { mutableStateOf(initialBattery.third) }
+
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context, intent: Intent) {
+                val (pct, charging, powerSave) = BatteryHomeWidgetProvider.readBatteryState(ctx)
+                batteryPct = pct
+                isCharging = charging
+                isPowerSave = powerSave
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_BATTERY_CHANGED)
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+            addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            context.registerReceiver(receiver, filter)
+        }
+        onDispose {
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
+
+    DisposableEffect(prefs) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            when (key) {
+                "todos_json" -> reloadTodosFromPrefs()
+                "intention" -> intention = prefs.getString("intention", "") ?: ""
+                "scratchpad" -> scratchpad = prefs.getString("scratchpad", "") ?: ""
+                "countdown_title" -> countdownTitle = prefs.getString("countdown_title", "Milestone") ?: "Milestone"
+                "countdown_days", "countdown_target_ms" -> {
+                    countdownDays = CountdownHomeWidgetProvider.remainingDays(
+                        CountdownHomeWidgetProvider.ensureTargetMs(prefs)
+                    )
+                }
+                "hw_pomo_running", "hw_pomo_mins", "hw_pomo_rem_ms", "hw_pomo_end_elapsed" -> {
+                    phaseMinutes = prefs.getInt("hw_pomo_mins", 25)
+                    val running = prefs.getBoolean("hw_pomo_running", false)
+                    isRunning = running
+                    remainingSeconds = if (running) {
+                        val leftMs = (prefs.getLong("hw_pomo_end_elapsed", SystemClock.elapsedRealtime()) - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+                        ((leftMs + 999L) / 1000L).toInt()
+                    } else {
+                        ((prefs.getLong("hw_pomo_rem_ms", phaseMinutes * 60_000L) + 999L) / 1000L).toInt()
+                    }
+                }
+            }
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
+    var hasUsagePerm by remember { mutableStateOf(AppUsageRepository.hasUsagePermission(context)) }
+    var topUsageApps by remember {
+        mutableStateOf(if (hasUsagePerm) AppUsageRepository.queryTodayUsage(context).take(4) else emptyList())
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasUsagePerm = AppUsageRepository.hasUsagePermission(context)
+                topUsageApps = if (hasUsagePerm) AppUsageRepository.queryTodayUsage(context).take(4) else emptyList()
+                val (pct, charging, powerSave) = BatteryHomeWidgetProvider.readBatteryState(context)
+                batteryPct = pct
+                isCharging = charging
+                isPowerSave = powerSave
+                countdownDays = CountdownHomeWidgetProvider.remainingDays(
+                    CountdownHomeWidgetProvider.ensureTargetMs(prefs)
+                )
+                AllHomeWidgetsUpdater.updateAll(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(hasUsagePerm) {
+        while (hasUsagePerm) {
+            delay(5000)
+            topUsageApps = AppUsageRepository.queryTodayUsage(context).take(4)
+        }
+    }
 
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -346,6 +477,12 @@ fun WidgetsDashboard(snackbarHostState: SnackbarHostState) {
                                         isRunning = false
                                         phaseMinutes = mins
                                         remainingSeconds = mins * 60
+                                        prefs.edit()
+                                            .putBoolean("hw_pomo_running", false)
+                                            .putInt("hw_pomo_mins", mins)
+                                            .putLong("hw_pomo_rem_ms", mins * 60_000L)
+                                            .apply()
+                                        PomodoroHomeWidgetProvider.updateAll(context)
                                     },
                                     colors = ButtonDefaults.filledTonalButtonColors(
                                         containerColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
@@ -393,7 +530,25 @@ fun WidgetsDashboard(snackbarHostState: SnackbarHostState) {
                         ) {
                             Button(
                                 onClick = {
-                                    isRunning = !isRunning
+                                    val nextRunning = !isRunning
+                                    isRunning = nextRunning
+                                    if (nextRunning) {
+                                        val startFromMs = if (remainingSeconds <= 0) phaseMinutes * 60_000L else remainingSeconds * 1000L
+                                        val endElapsed = SystemClock.elapsedRealtime() + startFromMs
+                                        prefs.edit()
+                                            .putBoolean("hw_pomo_running", true)
+                                            .putLong("hw_pomo_end_elapsed", endElapsed)
+                                            .apply()
+                                    } else {
+                                        val endElapsed = prefs.getLong("hw_pomo_end_elapsed", SystemClock.elapsedRealtime())
+                                        val leftMs = (endElapsed - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+                                        remainingSeconds = ((leftMs + 999L) / 1000L).toInt()
+                                        prefs.edit()
+                                            .putBoolean("hw_pomo_running", false)
+                                            .putLong("hw_pomo_rem_ms", leftMs)
+                                            .apply()
+                                    }
+                                    PomodoroHomeWidgetProvider.updateAll(context)
                                     if (soundEnabled) tone.startTone(ToneGenerator.TONE_PROP_BEEP, 120)
                                 },
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
@@ -404,6 +559,11 @@ fun WidgetsDashboard(snackbarHostState: SnackbarHostState) {
                                 onClick = {
                                     isRunning = false
                                     remainingSeconds = phaseMinutes * 60
+                                    prefs.edit()
+                                        .putBoolean("hw_pomo_running", false)
+                                        .putLong("hw_pomo_rem_ms", phaseMinutes * 60_000L)
+                                        .apply()
+                                    PomodoroHomeWidgetProvider.updateAll(context)
                                 },
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                             ) {
@@ -522,12 +682,8 @@ fun WidgetsDashboard(snackbarHostState: SnackbarHostState) {
 
         if (visibleWidgets[AndroidWidgetKind.APP_USAGE] == true) {
             item {
-                val hasPerm = AppUsageRepository.hasUsagePermission(context)
-                val topApps = remember(hasPerm) {
-                    if (hasPerm) AppUsageRepository.queryTodayUsage(context).take(4) else emptyList()
-                }
                 MonochromeCard("APP USAGE TODAY", onPin = { pinToHome(AndroidWidgetKind.APP_USAGE) }) {
-                    if (!hasPerm) {
+                    if (!hasUsagePerm) {
                         Text(
                             "Usage Access needed to show foreground apps.",
                             fontSize = 13.sp,
@@ -537,14 +693,14 @@ fun WidgetsDashboard(snackbarHostState: SnackbarHostState) {
                         OutlinedButton(onClick = {
                             context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
                         }) { Text("Grant Usage Access") }
-                    } else if (topApps.isEmpty()) {
+                    } else if (topUsageApps.isEmpty()) {
                         Text(
                             "No foreground usage recorded yet today.",
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
-                        topApps.forEach { entry ->
+                        topUsageApps.forEach { entry ->
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween
@@ -613,19 +769,29 @@ fun WidgetsDashboard(snackbarHostState: SnackbarHostState) {
                         Spacer(Modifier.height(10.dp))
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             OutlinedButton(onClick = {
-                                countdownDays = (countdownDays - 1).coerceAtLeast(0)
-                                prefs.edit().putInt("countdown_days", countdownDays).apply()
+                                val nextDays = (countdownDays - 1).coerceAtLeast(0)
+                                countdownDays = nextDays
+                                val targetMs = System.currentTimeMillis() + nextDays * 86_400_000L
+                                prefs.edit()
+                                    .putInt("countdown_days", nextDays)
+                                    .putLong("countdown_target_ms", targetMs)
+                                    .apply()
                                 AllHomeWidgetsUpdater.updateAll(context)
                             }) { Text("-") }
                             Text(
-                                "${countdownDays}d remaining",
+                                if (countdownDays <= 0) "Reached" else "${countdownDays}d remaining",
                                 fontSize = 20.sp,
                                 fontFamily = FontFamily.Monospace,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             OutlinedButton(onClick = {
-                                countdownDays = (countdownDays + 1).coerceAtMost(365)
-                                prefs.edit().putInt("countdown_days", countdownDays).apply()
+                                val nextDays = (countdownDays + 1).coerceAtMost(365)
+                                countdownDays = nextDays
+                                val targetMs = System.currentTimeMillis() + nextDays * 86_400_000L
+                                prefs.edit()
+                                    .putInt("countdown_days", nextDays)
+                                    .putLong("countdown_target_ms", targetMs)
+                                    .apply()
                                 AllHomeWidgetsUpdater.updateAll(context)
                             }) { Text("+") }
                         }
@@ -677,9 +843,15 @@ fun WidgetsDashboard(snackbarHostState: SnackbarHostState) {
 
         if (visibleWidgets[AndroidWidgetKind.BATTERY] == true) {
             item {
+                val powerStatus = when {
+                    isPowerSave && isCharging -> "Charging · Battery Saver"
+                    isPowerSave -> "Battery Saver"
+                    isCharging -> "Charging"
+                    else -> "On Battery"
+                }
                 MonochromeCard("POWER", onPin = { pinToHome(AndroidWidgetKind.BATTERY) }) {
                     Text(
-                        "Battery: $batteryPct% · ${if (isCharging) "Charging" else "On Battery"}",
+                        "Battery: $batteryPct% · $powerStatus",
                         fontFamily = FontFamily.Monospace,
                         fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -711,6 +883,25 @@ fun UsageScreen() {
     val context = LocalContext.current
     val hasPerm = remember { mutableStateOf(AppUsageRepository.hasUsagePermission(context)) }
     val entries = remember { mutableStateOf(AppUsageRepository.queryTodayUsage(context)) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasPerm.value = AppUsageRepository.hasUsagePermission(context)
+                entries.value = AppUsageRepository.queryTodayUsage(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(hasPerm.value) {
+        while (hasPerm.value) {
+            delay(5000)
+            entries.value = AppUsageRepository.queryTodayUsage(context)
+        }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("App Usage Today", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)

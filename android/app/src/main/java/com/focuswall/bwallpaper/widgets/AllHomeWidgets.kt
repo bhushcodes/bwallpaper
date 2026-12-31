@@ -6,9 +6,11 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.BatteryManager
+import android.os.PowerManager
 import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
@@ -130,12 +132,20 @@ class PomodoroHomeWidgetProvider : AppWidgetProvider() {
             if (ids.isEmpty()) return
 
             val prefs = context.getSharedPreferences("bwallpaper_prefs", Context.MODE_PRIVATE)
-            val running = prefs.getBoolean("hw_pomo_running", false)
+            var running = prefs.getBoolean("hw_pomo_running", false)
             val phaseMins = prefs.getInt("hw_pomo_mins", 25)
             val phaseName = when (phaseMins) {
                 5 -> "SHORT BREAK · 5M"
                 15 -> "LONG BREAK · 15M"
                 else -> "FOCUS · 25M"
+            }
+
+            if (running) {
+                val endElapsed = prefs.getLong("hw_pomo_end_elapsed", SystemClock.elapsedRealtime() + phaseMins * 60_000L)
+                if (endElapsed <= SystemClock.elapsedRealtime()) {
+                    running = false
+                    prefs.edit().putBoolean("hw_pomo_running", false).putLong("hw_pomo_rem_ms", 0L).apply()
+                }
             }
 
             val baseElapsed = if (running) {
@@ -354,31 +364,64 @@ class ScratchpadHomeWidgetProvider : AppWidgetProvider() {
     }
 }
 
-// 7. Deadline Countdown Widget (interactive -1d / +1d)
+// 7. Deadline Countdown Widget (dynamic target date + interactive -1d / +1d)
 class CountdownHomeWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         val prefs = context.getSharedPreferences("bwallpaper_prefs", Context.MODE_PRIVATE)
-        val cur = prefs.getInt("countdown_days", 7)
+        val currentTarget = ensureTargetMs(prefs)
         when (intent.action) {
             ACTION_DEC -> {
-                prefs.edit().putInt("countdown_days", (cur - 1).coerceAtLeast(0)).apply()
+                val nextTarget = (currentTarget - DAY_MS).coerceAtLeast(System.currentTimeMillis())
+                val days = remainingDays(nextTarget)
+                prefs.edit()
+                    .putLong("countdown_target_ms", nextTarget)
+                    .putInt("countdown_days", days)
+                    .apply()
                 updateAll(context)
             }
             ACTION_INC -> {
-                prefs.edit().putInt("countdown_days", (cur + 1).coerceAtMost(365)).apply()
+                val maxTarget = System.currentTimeMillis() + 365L * DAY_MS
+                val nextTarget = (currentTarget + DAY_MS).coerceAtMost(maxTarget)
+                val days = remainingDays(nextTarget)
+                prefs.edit()
+                    .putLong("countdown_target_ms", nextTarget)
+                    .putInt("countdown_days", days)
+                    .apply()
                 updateAll(context)
             }
         }
     }
 
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        WidgetSyncJobService.schedule(context)
+    }
+
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        WidgetSyncJobService.schedule(context)
         updateAll(context)
     }
 
     companion object {
         private const val ACTION_DEC = "com.focuswall.bwallpaper.COUNT_DEC"
         private const val ACTION_INC = "com.focuswall.bwallpaper.COUNT_INC"
+        private const val DAY_MS = 86_400_000L
+
+        fun ensureTargetMs(prefs: android.content.SharedPreferences): Long {
+            val existing = prefs.getLong("countdown_target_ms", -1L)
+            if (existing > 0L) return existing
+            val days = prefs.getInt("countdown_days", 7).coerceAtLeast(0)
+            val target = System.currentTimeMillis() + days * DAY_MS
+            prefs.edit().putLong("countdown_target_ms", target).apply()
+            return target
+        }
+
+        fun remainingDays(targetMs: Long): Int {
+            val diff = targetMs - System.currentTimeMillis()
+            if (diff <= 0L) return 0
+            return ((diff + DAY_MS - 1L) / DAY_MS).toInt()
+        }
 
         fun updateAll(context: Context) {
             val mgr = AppWidgetManager.getInstance(context)
@@ -386,11 +429,13 @@ class CountdownHomeWidgetProvider : AppWidgetProvider() {
             if (ids.isEmpty()) return
             val prefs = context.getSharedPreferences("bwallpaper_prefs", Context.MODE_PRIVATE)
             val title = (prefs.getString("countdown_title", "Milestone") ?: "Milestone").uppercase()
-            val days = prefs.getInt("countdown_days", 7)
+            val targetMs = ensureTargetMs(prefs)
+            val days = remainingDays(targetMs)
+            val display = if (days <= 0) "Reached" else "${days}d"
             for (id in ids) {
                 val views = RemoteViews(context.packageName, R.layout.widget_countdown_home).apply {
                     setTextViewText(R.id.w_countdown_title, title)
-                    setTextViewText(R.id.w_countdown_days, "${days}d")
+                    setTextViewText(R.id.w_countdown_days, display)
                     setOnClickPendingIntent(R.id.w_countdown_root, launchAppIntent(context, 700))
                     setOnClickPendingIntent(R.id.w_countdown_dec, broadcastActionIntent(context, CountdownHomeWidgetProvider::class.java, ACTION_DEC, 701))
                     setOnClickPendingIntent(R.id.w_countdown_inc, broadcastActionIntent(context, CountdownHomeWidgetProvider::class.java, ACTION_INC, 702))
@@ -438,31 +483,67 @@ class BreathingHomeWidgetProvider : AppWidgetProvider() {
     }
 }
 
-// 9. Battery & Power Widget (interactive refresh)
+// 9. Battery & Power Widget (real-time system synced)
 class BatteryHomeWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == ACTION_REFRESH) updateAll(context)
     }
 
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        WidgetSyncJobService.schedule(context)
+    }
+
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        WidgetSyncJobService.schedule(context)
         updateAll(context)
     }
 
     companion object {
         private const val ACTION_REFRESH = "com.focuswall.bwallpaper.BATTERY_REFRESH"
 
+        fun readBatteryState(context: Context): Triple<Int, Boolean, Boolean> {
+            val batteryIntent = context.applicationContext.registerReceiver(
+                null,
+                IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+            )
+            val bm = context.getSystemService(BatteryManager::class.java)
+            val pct = if (batteryIntent != null) {
+                val level = batteryIntent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                val scale = batteryIntent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+                if (level >= 0) (level * 100) / scale
+                else bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 100
+            } else {
+                bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 100
+            }
+            val charging = if (batteryIntent != null) {
+                val status = batteryIntent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+                status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                    status == BatteryManager.BATTERY_STATUS_FULL ||
+                    batteryIntent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+            } else {
+                bm?.isCharging ?: false
+            }
+            val powerSave = context.getSystemService(PowerManager::class.java)?.isPowerSaveMode ?: false
+            return Triple(pct, charging, powerSave)
+        }
+
         fun updateAll(context: Context) {
             val mgr = AppWidgetManager.getInstance(context)
             val ids = mgr.getAppWidgetIds(ComponentName(context, BatteryHomeWidgetProvider::class.java))
             if (ids.isEmpty()) return
-            val bm = context.getSystemService(BatteryManager::class.java)
-            val pct = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 100
-            val charging = bm?.isCharging ?: false
+            val (pct, charging, powerSave) = readBatteryState(context)
+            val subtitle = when {
+                powerSave && charging -> "Charging · Saver"
+                powerSave -> "Battery Saver"
+                charging -> "Charging"
+                else -> "On Battery"
+            }
             for (id in ids) {
                 val views = RemoteViews(context.packageName, R.layout.widget_battery_home).apply {
                     setTextViewText(R.id.w_battery_pct, "$pct%")
-                    setTextViewText(R.id.w_battery_refresh, "${if (charging) "Charging" else "On Battery"} · ↻")
+                    setTextViewText(R.id.w_battery_refresh, subtitle)
                     setOnClickPendingIntent(R.id.w_battery_root, launchAppIntent(context, 900))
                     setOnClickPendingIntent(R.id.w_battery_refresh, broadcastActionIntent(context, BatteryHomeWidgetProvider::class.java, ACTION_REFRESH, 901))
                 }

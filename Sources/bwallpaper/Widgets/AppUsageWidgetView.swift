@@ -16,7 +16,7 @@ public struct AppUsageWidgetView: View {
             onDragEnded: onDragEnded,
             onResizeEnded: onResizeEnded
         ) {
-            TimelineView(.periodic(from: .now, by: 10.0)) { _ in
+            TimelineView(.periodic(from: .now, by: 1.0)) { _ in
                 let entries = Array(tracker.entriesWithLiveElapsed().prefix(5))
                 let total = max(tracker.totalTrackedSecondsToday, 1)
 

@@ -37,7 +37,7 @@
         android:focusable="true"
         android:paddingHorizontal="10dp"
         android:paddingVertical="4dp"
-        android:text="On Battery · ↻"
+        android:text="On Battery"
         android:textColor="@color/widget_accent"
         android:textSize="11sp" />
 </LinearLayout>
